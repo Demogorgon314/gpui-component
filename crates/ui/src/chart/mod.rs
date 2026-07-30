@@ -23,8 +23,9 @@ use crate::plot::{
 
 /// Build x-axis labels for point-based scales (`LineChart`, `AreaChart`).
 ///
-/// Point scales place items at evenly spaced positions. The first label is
-/// left-aligned, the last is right-aligned, and the rest are centered.
+/// Point scales place items at evenly spaced positions. The first and last
+/// labels are always retained and aligned to their respective edges; labels
+/// selected by `tick_margin` between them are centered.
 pub(crate) fn build_point_x_labels<T, X>(
     data: &[T],
     x_fn: &dyn Fn(&T) -> X,
@@ -36,10 +37,12 @@ where
     X: PartialEq + Into<SharedString>,
 {
     let data_len = data.len();
+    let tick_margin = tick_margin.max(1);
     data.iter()
         .enumerate()
         .filter_map(|(i, d)| {
-            if (i + 1) % tick_margin != 0 {
+            let is_endpoint = i == 0 || i + 1 == data_len;
+            if !is_endpoint && (i + 1) % tick_margin != 0 {
                 return None;
             }
             x_scale.tick(&x_fn(d)).map(|x_tick| {
@@ -54,6 +57,47 @@ where
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Hsla;
+
+    use crate::plot::scale::ScalePoint;
+
+    use super::build_point_x_labels;
+
+    fn point_labels(point_count: usize) -> Vec<String> {
+        let data = (0..point_count)
+            .map(|index| {
+                if index + 1 == point_count {
+                    "now".to_string()
+                } else {
+                    format!("-{index}s")
+                }
+            })
+            .collect::<Vec<_>>();
+        let scale = ScalePoint::new(data.clone(), vec![0., 100.]);
+        build_point_x_labels(
+            &data,
+            &|label| label.clone(),
+            &scale,
+            (point_count / 6).max(1),
+            Hsla::default(),
+        )
+        .into_iter()
+        .map(|label| label.text.to_string())
+        .collect()
+    }
+
+    #[test]
+    fn point_labels_keep_now_for_non_divisible_sample_counts() {
+        for point_count in [13, 121] {
+            let labels = point_labels(point_count);
+            assert_eq!(labels.first().map(String::as_str), Some("-0s"));
+            assert_eq!(labels.last().map(String::as_str), Some("now"));
+        }
+    }
 }
 
 /// Build axis labels for band-based scales (`BarChart`, `CandlestickChart`).
