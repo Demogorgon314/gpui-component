@@ -35,6 +35,7 @@ where
     tick_margin: usize,
     x_axis: bool,
     grid: bool,
+    y_domain: Option<Vec<Y>>,
     id: Option<ElementId>,
     name: Option<SharedString>,
 }
@@ -58,6 +59,7 @@ where
             tick_margin: 1,
             x_axis: true,
             grid: true,
+            y_domain: None,
             id: None,
             name: None,
         }
@@ -131,6 +133,15 @@ where
         self
     }
 
+    /// Override the automatically inferred Y-axis domain.
+    ///
+    /// By default the domain includes zero. Supplying an explicit domain is
+    /// useful for telemetry whose meaningful variation is far away from zero.
+    pub fn y_domain(mut self, domain: impl IntoIterator<Item = Y>) -> Self {
+        self.y_domain = Some(domain.into_iter().collect());
+        self
+    }
+
     /// Build the x (point) and y (linear) scales for the given bounds.
     ///
     /// Shared by `paint` and `tooltip_state` so the two stay in sync. Returns `None` when the
@@ -143,15 +154,14 @@ where
         let height = bounds.size.height.as_f32() - axis_gap;
 
         let x = ScalePoint::new(self.data.iter().map(|v| x_fn(v)).collect(), vec![0., width]);
-        // Y scale, ensure start from 0.
-        let y = ScaleLinear::new(
+        let domain = self.y_domain.clone().unwrap_or_else(|| {
             self.data
                 .iter()
                 .map(|v| y_fn(v))
                 .chain(Some(Y::zero()))
-                .collect(),
-            vec![height, 10.],
-        );
+                .collect()
+        });
+        let y = ScaleLinear::new(domain, vec![height, 10.]);
 
         Some((x, y))
     }
